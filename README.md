@@ -156,7 +156,7 @@ MIT license / MITライセンス
 - Monogatari Buzz Maker / 物語バズメーカー · [GitHub](https://github.com/FURUYAN1234/viral-radar) · [Guide / 解説](https://note.com/happy_duck780/n/ncc593101d77f)
 - Narrated Video Maker / ナレーション動画メーカー · [GitHub](https://github.com/FURUYAN1234/gemini-narration-studio) · [Guide / 解説](https://note.com/happy_duck780/n/n97d49c1c98b1)
 - FURU Animation Studio / 漫画のアニメ制作 · [GitHub](https://github.com/FURUYAN1234/furu-animation-studio) · [Guide / 解説](https://note.com/happy_duck780/n/nf9a11835069c)
-- FURU Voice Lens · Two-model speaker comparison / 2モデルによる声紋照合 · [GitHub](https://github.com/FURUYAN1234/furu-voice-lens)
+- FURU Voice Lens · Two-model speaker comparison / 2モデルによる声紋照合 · [GitHub](https://github.com/FURUYAN1234/furu-voice-lens) · [Guide / 解説](https://note.com/happy_duck780/n/n500688eb2cb5)
 - MiniMax H3 Video / T2V・I2V・Ref2V · [GitHub](https://github.com/FURUYAN1234/comfyui-h3-workflows) · [Guide / 解説](https://note.com/happy_duck780/n/n15e732b3147b)
 - MiniMax H3 MV / 完成曲からミュージックビデオ · [GitHub](https://github.com/FURUYAN1234/comfyui-h3-workflows) · [Guide / 解説](https://note.com/happy_duck780/n/ne8a84cb6db37)
 - KomaOrbit / 一枚絵から3Dで構図を探す · [GitHub](https://github.com/FURUYAN1234/comfyui-h3-workflows) · [Guide / 解説](https://note.com/happy_duck780/n/n3f68482d5edd)
