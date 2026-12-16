@@ -10,7 +10,7 @@ import tomllib
 import unittest
 from unittest.mock import patch
 
-from install import RUNTIME_FILES, install
+from install import RUNTIME_FILES, existing_wsl_distro, install
 
 
 SOURCE = Path(__file__).resolve().parent
@@ -68,6 +68,20 @@ class InstallerTests(unittest.TestCase):
         self.assertIn("# Existing local rules", self.agent_rules.read_text("utf-8"))
         with self.assertRaisesRegex(ValueError, "Downgrades"):
             install(SOURCE, self.root, self.profile, [])
+
+    def test_existing_standard_wsl_registration_keeps_the_registered_distro(self):
+        self.assertIsNone(existing_wsl_distro(self.profile))
+        args = ["-d", "Ubuntu", "--exec", "/usr/bin/python3", "-B",
+                "/home/example/.local/share/local-handoff-mcp/launch.py",
+                "--host", "antigravity", "serve"]
+        config = {"mcpServers": {"local_handoff": {"command": r"C:\Windows\System32\wsl.exe", "args": args}}}
+        self.ag_config.write_text(json.dumps(config), "utf-8")
+        self.assertEqual(existing_wsl_distro(self.profile), "Ubuntu")
+
+        args[5] = "/home/example/custom/handoff.py"
+        self.ag_config.write_text(json.dumps(config), "utf-8")
+        with self.assertRaisesRegex(ValueError, "custom WSL"):
+            existing_wsl_distro(self.profile)
 
     def test_conflicting_registration_keeps_both_profiles(self):
         conflict = '{"mcpServers":{"local_handoff":{"command":"example"}}}'

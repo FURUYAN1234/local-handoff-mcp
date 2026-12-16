@@ -4,7 +4,7 @@ The dashboard's MCP setup links open instructions for each client. Use the contr
 
 ## Prerequisites / 必要環境
 
-Windows with WSL 2, a distribution named Ubuntu, Python 3.11 or later at `/usr/bin/python3` inside Ubuntu, and Codex and Antigravity clients running under the same Windows account. Git is optional for non-Git folders. Git for Windows is recognized in its standard installation directory. / Windows、WSL 2のUbuntu、Ubuntu内の `/usr/bin/python3`（3.11以上）、同じWindowsユーザーで使うCodexとAntigravityが必要です。Gitを使わないフォルダーでも作業は引き継げます。Git for Windowsは標準の場所にある場合に自動認識します。
+Use Windows x64 and run the clients under the same Windows account. The Windows installer verifies and provisions a private Python runtime on first use. Install Git for Windows to read Git metadata. Non-Git workspaces also work. For the optional WSL installation, use WSL 2 Ubuntu and its system Python 3.11 or later. / Windows x64で両クライアントを同じアカウントから使います。初回導入時に専用Pythonを検証して配置します。Gitの状態を参照する場合はGit for Windowsを用意します。Gitを使わないフォルダーも対象にできます。WSL版を選ぶ場合はWSL 2 UbuntuとシステムPython 3.11以上が必要です。
 
 The handoff server connects over local standard input and output. It requires no model API key or external account. Codex and Antigravity retain their normal sign-in and quota requirements. / 引き継ぎMCPはローカルの標準入出力で接続します。MCP自体にモデルAPIキーや外部アカウントは不要です。CodexとAntigravityは通常どおりのログイン・利用枠を使います。
 
@@ -15,6 +15,8 @@ The handoff server connects over local standard input and output. It requires no
 1. Close both clients after saving work. Extract the entire ZIP to a new folder and run `Install.bat`. At first launch, enter the project's absolute path. / 作業を保存して両クライアントを閉じます。ZIPを新しいフォルダーにすべて展開し、`Install.bat` を実行します。初回はプロジェクトの絶対パスを入力します。
 2. Reopen the clients. Confirm `local_handoff` under the client MCP list and ask the client to run `handoff_status` on your project. / 両方を開き直し、MCP一覧の `local_handoff` と、対象フォルダーでの `handoff_status` を確認します。
 3. For a new version, download and extract its ZIP separately and run the same batch. The installed launcher switches versions and reuses the database, registered roots and client registrations. / 新版は別フォルダーへ展開し、同じバッチを実行します。起動先の版を切り替え、データベース・作業場所・両クライアントの登録を引き継ぎます。
+
+With an existing standard WSL registration, `Install.bat` updates that Ubuntu installation in place. Keep using its dashboard and autosave in the new ZIP. For a fresh WSL installation use `Install-WSL.bat`. A customized or conflicting registration needs review before switching. / 標準のWSL登録があるPCは `Install.bat` で同じUbuntu側の環境を更新します。新版ZIPの管理画面とAutosaveを使えます。新規にWSL版を選ぶ場合は `Install-WSL.bat` を使います。独自登録や競合がある場合は、切り替え前に構成を確認してください。
 
 Client registration is stored in `%USERPROFILE%\.codex\config.toml` and `%USERPROFILE%\.gemini\config\mcp_config.json`. If either client already has a different `local_handoff` entry, installation stops so you can review the existing setup. Existing custom registrations and hooks can be managed in each client. / 両クライアントへの登録先は上記の設定ファイルです。異なる `local_handoff` 登録が見つかったら、既存構成を確認できるようにインストールを止めます。独自設定やフックは各クライアントで管理します。
 
@@ -153,7 +155,9 @@ If OpenCode is missing and your WSL Ubuntu is x64, choose Install OpenCode CLI i
 
 Open the managed CLI from Ubuntu with `~/.local/share/local-handoff-mcp/bin/opencode`. Follow the setup in OpenCode if you need to connect an account or model. / 専用CLIはUbuntuで `~/.local/share/local-handoff-mcp/bin/opencode` を実行して起動します。アカウントやモデルの接続が必要ならOpenCode側で設定します。
 
-Use the installed OpenCode version's local MCP configuration. For a Windows OpenCode client, set its local server command array to the following example. Replace YOUR_WSL_USER with your Ubuntu username. For OpenCode running inside Ubuntu, use the same arguments from /usr/bin/python3 onward. / OpenCodeの版に合うローカルMCP設定を使います。Windows版では次のコマンド配列を指定し、YOUR_WSL_USER をUbuntuのユーザー名に置き換えます。Ubuntu内のOpenCodeでは /usr/bin/python3 以降を同じ順で指定します。
+For the native Windows installation, use the Windows OpenCode client. Copy the installed command and arguments from the Codex `mcp_servers.local_handoff` entry into OpenCode's local command array, with the command first. Change the host value following `--host` to `opencode`. / Windowsネイティブ版ではWindows版OpenCodeを使います。Codexの `mcp_servers.local_handoff` に登録済みのコマンドを先頭に、引数を続けてOpenCodeのローカルコマンド配列に設定します。`--host` の次の値を `opencode` にします。
+
+Use the installed OpenCode version's local MCP configuration. For a Windows OpenCode client connecting to the WSL installation, set its local server command array to the following example. Replace YOUR_WSL_USER with your Ubuntu username. For OpenCode running inside Ubuntu, use the same arguments from /usr/bin/python3 onward. / OpenCodeの版に合うローカルMCP設定を使います。WSL版のMCPに接続するWindows版OpenCodeでは次のコマンド配列を指定し、YOUR_WSL_USER をUbuntuのユーザー名に置き換えます。Ubuntu内のOpenCodeでは /usr/bin/python3 以降を同じ順で指定します。
 
 ```json
 ["wsl.exe","-d","Ubuntu","--exec","/usr/bin/python3","-B","/home/YOUR_WSL_USER/.local/share/local-handoff-mcp/launch.py","--host","opencode","serve"]
@@ -284,4 +288,4 @@ Local Handoff MCP の定期観測を設定してください。このPCの版に
 
 ## Local data / ローカルデータ
 
-The data directory is `~/.local/share/local-handoff-mcp` inside Ubuntu. To back up or manually migrate an installation, close both clients first and preserve `settings.json` and the SQLite database together. It can contain project paths and work notes. Treat both as private. / データの保管場所はUbuntu内の上記フォルダーです。バックアップや移行は両クライアントを閉じたうえで、`settings.json` とSQLiteデータベースを一緒に保管します。作業場所や進捗が含まれるため、非公開で保管してください。
+For native Windows, the data directory is `%LOCALAPPDATA%\LocalHandoffMCP`. For WSL, it is `~/.local/share/local-handoff-mcp` inside Ubuntu. Close the dashboard and the clients before backing up the settings and SQLite database together. Keep these files private. / Windows版とWSL版の保存先は上記のとおりです。設定とSQLiteをバックアップする前に、管理画面とクライアントを閉じます。作業場所や進捗が含まれるため非公開で保管してください。

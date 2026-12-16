@@ -1,6 +1,6 @@
 """Run the release selected by the installer."""
 import json
-import os
+import runpy
 from pathlib import Path
 import re
 import sys
@@ -13,8 +13,9 @@ def main():
         if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
             raise ValueError("invalid version")
         entry = root / "versions" / ("v" + version) / "handoff.py"
-        os.execv(sys.executable, [sys.executable, "-B", str(entry), "--config",
-                                 str(root / "settings.json"), *sys.argv[1:]])
+        sys.path.insert(0, str(entry.parent))
+        sys.argv = [str(entry), "--config", str(root / "settings.json"), *sys.argv[1:]]
+        runpy.run_path(str(entry), run_name="__main__")
     except (OSError, ValueError, KeyError, TypeError) as error:
         print(f"Local Handoff MCP: {error}", file=sys.stderr)
         return 1

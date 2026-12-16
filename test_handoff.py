@@ -7,6 +7,8 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from handoff import HandoffStore
+
 
 SERVER = Path(__file__).with_name("handoff.py")
 
@@ -42,6 +44,26 @@ class HandoffTests(unittest.TestCase):
 
     def item(self, path=None):
         return {"workspace": str(path or self.project), "goal": "修正", "next_step": "検証"}
+
+    def test_windows_snapshot_reads_branch_commit_and_changes_in_one_git_call(self):
+        git = os.environ.get("HANDOFF_TEST_GIT", "git")
+        subprocess.run([git, "init", "-q", "-b", "main", str(self.project)], check=True)
+        tracked = self.project / "tracked"
+        tracked.write_text("First version", "utf-8")
+        subprocess.run([git, "-C", str(self.project), "add", "tracked"], check=True)
+        subprocess.run([git, "-C", str(self.project), "-c", "user.name=Test",
+                        "-c", "user.email=test@example.invalid", "commit", "-qm", "Fixture"], check=True)
+        tracked.write_text("Second version", "utf-8")
+        (self.project / "追加.txt").write_text("New file", "utf-8")
+
+        store = HandoffStore(self.settings, "codex")
+        snapshot = store.windows_snapshot(self.project)
+        self.assertEqual(snapshot["branch"], "main")
+        self.assertEqual(snapshot["head"], store.git(self.project, "rev-parse", "HEAD").decode().strip())
+        self.assertEqual((snapshot["modified"], snapshot["untracked"], snapshot["conflicts"]), (1, 1, 0))
+
+        subprocess.run([git, "-C", str(self.project), "checkout", "-q", "--detach"], check=True)
+        self.assertIsNone(store.windows_snapshot(self.project)["branch"])
 
     def test_cross_host_handoff_resumes_and_preserves_checkpoints(self):
         args = self.item()

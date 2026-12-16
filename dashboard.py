@@ -1,5 +1,5 @@
 """Serve the handoff dashboard on the loopback interface."""
-import fcntl
+from contextlib import ExitStack
 from html import escape
 from http.client import HTTPConnection
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -16,6 +16,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 
 from clients import LABELS, capture, configure_claude, configure_muse, discover, open_sign_in, powershell, ps_string
 from managed_cli import OPENCODE_VERSION, install_opencode, install_supported
+from process_lock import exclusive_lock
 
 
 ROOT = Path(__file__).resolve().parent
@@ -699,9 +700,10 @@ def existing_dashboard(lock):
 def run(store, port, open_browser, install_root):
     from handoff import HandoffError
 
-    with (install_root / "dashboard.lock").open("a+", encoding="ascii") as lock:
+    with ExitStack() as stack:
+        lock = stack.enter_context((install_root / "dashboard.lock").open("a+", encoding="ascii"))
         try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            stack.enter_context(exclusive_lock(lock, blocking=False))
         except BlockingIOError:
             url = existing_dashboard(lock)
             if url is None:

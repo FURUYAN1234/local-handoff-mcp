@@ -20,7 +20,9 @@ The dashboard detects supported installations of Codex, Antigravity, Claude Code
 
 Download the ZIP from [GitHub Releases](https://github.com/FURUYAN1234/local-handoff-mcp/releases), extract it, run `Install.bat`, and register a project folder. For later releases, run the batch from the newly extracted ZIP. Existing work records and client registrations carry forward. / GitHub ReleasesからZIPを取得し、展開して `Install.bat` を起動し、作業フォルダーを登録します。更新時は新版ZIPのバッチを実行すると、記録と両クライアントの登録を引き継ぎます。
 
-The installer requires Windows, WSL 2 Ubuntu, Python 3.11+ and the corresponding clients. / インストーラーにはWindows、WSL 2 Ubuntu、Python 3.11以上、および対象クライアントが必要です。
+Windows x64 is the default for a new installation. On first use, the batch downloads and checks a private Python runtime from Python.org. Git for Windows is used for Git metadata when available. / Windows x64では新規導入の既定がWindowsネイティブです。初回はPython.orgから専用Pythonを取得して整合性を確認します。利用可能な場合はGit for WindowsでGitの状態を読みます。
+
+An existing standard Ubuntu WSL 2 registration continues using its current database when updated. For an intentional WSL installation, use `Install-WSL.bat` with Ubuntu and `/usr/bin/python3` 3.11 or newer already available. / 既存の標準WSL 2版は、更新後もUbuntu側のデータベースを使います。新しくWSL版を選ぶ場合はUbuntuと3.11以上の `/usr/bin/python3` を用意し、`Install-WSL.bat` を使います。
 
 [User and MCP setup guide / 操作・MCP設定マニュアル](MANUAL.md) · [Japanese paper / 日本語論文](paper-ja.md) · [English paper / 英語論文](paper-en.md) · [Release maintenance / リリース時の文書更新](RELEASE-PROCESS.md)
 
@@ -76,7 +78,7 @@ Install the two clients normally and keep their own sign-ins, MCP tools and skil
 
 ## First run and update / 初回導入と更新
 
-1. Verify that a distribution named Ubuntu is on WSL 2 and that its /usr/bin/python3 is at least 3.11. Save work and close Codex and Antigravity. / WSL 2で Ubuntu が使え、Ubuntu内の /usr/bin/python3 が3.11以上であることを確認します。両クライアントの作業を保存して閉じます。
+1. Save work and close Codex and Antigravity. Use a Windows x64 account with permission to write its own application-data directory. For the WSL route, confirm that Ubuntu is on WSL 2 and its system Python is at least 3.11. / 作業を保存して両クライアントを閉じます。Windows x64で、自分のアプリデータ領域へ書き込めるアカウントを使います。WSL版はUbuntuがWSL 2、システムPythonが3.11以上か確認します。
 2. Extract the complete distribution ZIP into its own folder and run Install.bat. Enter the first project root as an absolute path, for example C:\Projects\MyTool. / 配布ZIPを専用のフォルダーへすべて展開し、Install.bat を実行します。最初の作業場所は C:\Projects\MyTool のように絶対パスで入力します。
 3. Reopen both clients on the same folder. Confirm the MCP named local_handoff and ask it for handoff_status. A new folder can have a null record until its first checkpoint. / 両方で同じフォルダーを開き、MCP一覧の local_handoff と handoff_status を確認します。最初のチェックポイントまで記録は空です。
 4. For a later release, extract the new ZIP separately and run its Install.bat. Code lives in a versioned directory and the stable launcher selects the version after setup succeeds. The same settings and database carry over. / 次版は別フォルダーに展開し、その Install.bat を実行します。本体は版別フォルダーに置き、設定が成功してから起動先を切り替えます。設定とデータベースは引き継ぎます。
@@ -126,7 +128,7 @@ If the user says only “continue,” handoff_recent shows recent unfinished rec
 | Other client owns editing / 相手が担当中 | Wait for the owner to offer the project, or confirm it has stopped before recovery. / 相手が作業を止めて引き渡すのを待つか、停止確認のうえで復帰します。 |
 | Git status unavailable / Gitの状態が確認できない | Check the actual files and Git from the appropriate host. The checkpoint still reports handoff state. / 実際のファイルと対象環境のGitを確認します。引き継ぎ記録そのものは参照できます。 |
 
-Storage lives inside Ubuntu at ~/.local/share/local-handoff-mcp. A backup contains settings and SQLite data, including workspace paths and text entered in checkpoints. Keep it private, and close both clients before copying both together. / 保存場所はUbuntu内の ~/.local/share/local-handoff-mcp。設定とSQLiteには作業フォルダーや入力した進捗が含まれます。バックアップは両クライアントを閉じてからまとめてコピーし、非公開で保管します。
+Windows-native data lives at `%LOCALAPPDATA%\LocalHandoffMCP`. WSL data lives at `~/.local/share/local-handoff-mcp` inside Ubuntu. Close both clients and the dashboard before backing up the settings and SQLite database together. Keep backups private. / Windows版とWSL版の保存先は上記のとおりです。設定とSQLiteを保管する場合は両クライアントと管理画面を閉じます。作業記録を含むため、バックアップは非公開で扱ってください。
 
 The server queries Git branch, HEAD and file-status summaries. A status fingerprint detects changes in the Git status listing. It is possible to edit an already-modified file while that listing stays the same. Always inspect the actual diff or artifact when switching. / Gitではブランチ・HEAD・変更の集計を参照します。状態の指紋はGitの状態一覧の変化を検出します。変更済みファイルをさらに直しても一覧が同じ場合があるため、交代時は実際の差分や成果物も確認します。
 

@@ -215,9 +215,40 @@ class HandoffStore:
             return None
         return proc.stdout if proc.returncode == 0 else None
 
+    def windows_snapshot(self, path):
+        state = {"kind": "git", "branch": None, "head": None, "fingerprint": None,
+                 "handoff_file_present": (path / "HANDOFF.md").is_file()}
+        raw = self.git(path, "status", "--porcelain=v2", "--branch", "-z",
+                       "--untracked-files=normal", "--ignore-submodules=all")
+        if raw is None:
+            return {**state, "status_unavailable": True}
+
+        counts = dict(modified=0, untracked=0, conflicts=0)
+        entries = iter(raw.split(b"\0"))
+        for item in entries:
+            if item.startswith(b"# branch.oid "):
+                head = item.removeprefix(b"# branch.oid ")
+                if head != b"(initial)":
+                    state["head"] = head.decode("ascii")
+            elif item.startswith(b"# branch.head "):
+                branch = item.removeprefix(b"# branch.head ")
+                if branch != b"(detached)":
+                    state["branch"] = branch.decode("utf-8", errors="replace")
+            elif item.startswith(b"? "):
+                counts["untracked"] += 1
+            elif item.startswith(b"u "):
+                counts["conflicts"] += 1
+            elif item.startswith((b"1 ", b"2 ")):
+                counts["modified"] += 1
+                if item.startswith(b"2 "):
+                    next(entries, None)  # A renamed entry includes its original path.
+        return {**state, "fingerprint": hashlib.sha256(raw).hexdigest()[:16], **counts}
+
     def snapshot(self, path, has_git):
         if not has_git:
             return {"kind": "non_git", "handoff_file_present": (path / "HANDOFF.md").is_file()}
+        if os.name == "nt":
+            return self.windows_snapshot(path)
 
         stat = self.git(path, "status", "--porcelain=v1", "-z", "--untracked-files=normal",
                         "--ignore-submodules=all")

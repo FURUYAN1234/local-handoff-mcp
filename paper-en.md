@@ -1,6 +1,10 @@
 # Workspace-Based Handoffs Between AI Development Agents
 
-Local Handoff MCP v1.1.7 technical paper (English) | FURU
+Local Handoff MCP v1.2.0 technical paper (English) | FURU
+
+## Changes in version 1.2.0
+
+A new Windows x64 setup runs the service, the dashboard and SQLite under the Windows user account. The installer acquires a pinned private Python runtime from Python.org and verifies SHA-256 before extraction. It writes native standard-input and standard-output registrations for Codex and Antigravity. With a standard WSL registration, updating continues to use the same Ubuntu installation and database. A conflicting registration stops the update.
 
 ## Changes in version 1.1.7
 
@@ -70,7 +74,7 @@ The study asks three questions. Do two clients pointing to the same directory re
 
 ### Resolving a workspace key
 
-The input is an absolute path sent through MCP. The server maps Windows drive paths to WSL mounts and resolves the existing directory. Within an approved root, the closest Git repository becomes the unit of work. Without Git, the registered project directory is the unit. This design binds a record to files that both hosts can inspect across conversations. It rejects a tool request for a directory outside the registered set.
+The input is an absolute path sent through MCP. The Windows-native route resolves Windows paths directly. The WSL route maps Windows drive paths to WSL mounts. Within an approved root, the closest Git repository becomes the unit of work. Without Git, the registered project directory is the unit. This design binds a record to files that both hosts can inspect across conversations. It rejects a tool request for a directory outside the registered set.
 
 ### Transitions and concurrent updates
 

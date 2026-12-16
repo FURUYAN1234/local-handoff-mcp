@@ -13,11 +13,14 @@ import tomllib
 
 from handoff import native_path
 from managed_cli import managed_opencode
+from windows_runtime import windows_python_command
 
 LABELS = {"codex": "Codex", "antigravity": "Antigravity",
           "claude-code": "Claude Code", "opencode": "OpenCode", "strata": "Strata", "muse-code": "Muse Code"}
-WINDOWS_PS = Path("/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe")
-WINDOWS_CURL = Path("/mnt/c/Windows/System32/curl.exe")
+WINDOWS_SYSTEM = (Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" if os.name == "nt"
+                  else Path("/mnt/c/Windows/System32"))
+WINDOWS_PS = WINDOWS_SYSTEM / "WindowsPowerShell/v1.0/powershell.exe"
+WINDOWS_CURL = WINDOWS_SYSTEM / "curl.exe"
 WINDOWS_WSL = r"C:\Windows\System32\wsl.exe"
 WINDOWS_SCAN = r"""
 $ErrorActionPreference = 'SilentlyContinue'
@@ -110,7 +113,7 @@ def capture(args, cwd, timeout=SCAN_TIMEOUT):
 
 
 def windows_inventory(cwd):
-    if not WINDOWS_PS.is_file() or not os.environ.get("WSL_DISTRO_NAME"):
+    if not WINDOWS_PS.is_file() or (os.name != "nt" and not os.environ.get("WSL_DISTRO_NAME")):
         return {}
     result = capture(powershell(WINDOWS_SCAN), cwd)
     if result and result.returncode == 0:
@@ -273,14 +276,14 @@ def discover(cwd, *, scan_auth=True):
                 clients[key] = Client(key, None, strata_install(Path.home()), None, "local", False)
                 continue
             windows_app = inventory.get(key)
-            linux_app = None if windows_app or key == "antigravity" else local_executable(
+            linux_app = None if os.name == "nt" or windows_app or key == "antigravity" else local_executable(
                 {"claude-code": "claude", "muse-code": "muse"}.get(key, key)
             )
-            if key == "muse-code" and not windows_app and not linux_app:
+            if os.name != "nt" and key == "muse-code" and not windows_app and not linux_app:
                 official = Path.home() / ".local/bin/muse"
                 if official.is_file() and os.access(official, os.X_OK):
                     linux_app = str(official)
-            if key == "opencode" and not windows_app and not linux_app:
+            if os.name != "nt" and key == "opencode" and not windows_app and not linux_app:
                 managed = managed_opencode(cwd)
                 if managed.is_file() and os.access(managed, os.X_OK):
                     linux_app = str(managed)
@@ -312,16 +315,25 @@ def discover(cwd, *, scan_auth=True):
     return clients, runtimes
 
 
+def client_server_command(launcher, windows, host):
+    if os.name == "nt":
+        prefix = windows_python_command(launcher)
+    elif windows:
+        prefix = [WINDOWS_WSL, "-d", os.environ.get("WSL_DISTRO_NAME", "Ubuntu"), "--exec",
+                  "/usr/bin/python3", "-B", str(launcher)]
+    else:
+        prefix = ["/usr/bin/python3", "-B", str(launcher)]
+    return [*prefix, "--host", host, "serve"]
+
+
 def configure_claude(client, cwd):
     if not client.executable:
         return False
     launcher = cwd / "launch.py"
     if not launcher.is_file() or not (cwd / "current.json").is_file():
         return False
-    start = (WINDOWS_WSL, "-d", os.environ.get("WSL_DISTRO_NAME", "Ubuntu"), "--exec",
-             "/usr/bin/python3") if client.windows else ("/usr/bin/python3",)
     args = ["mcp", "add", "--scope", "user", "--transport", "stdio", "local_handoff", "--",
-            *start, "-B", str(launcher), "--host", "claude-code", "serve"]
+            *client_server_command(launcher, client.windows, "claude-code")]
     result = capture(command(client.executable, client.windows, args), cwd)
     return result is not None and result.returncode == 0
 
@@ -342,10 +354,8 @@ def configure_muse(client, cwd):
             return False
     except (ValueError, KeyError, TypeError):
         return False
-    start = ([WINDOWS_WSL, "-d", os.environ.get("WSL_DISTRO_NAME", "Ubuntu"), "--exec", "/usr/bin/python3"]
-             if client.windows else ["/usr/bin/python3"])
-    entry = {"transport": "stdio", "command": start[0], "mode": "optional",
-             "args": [*start[1:], "-B", str(launcher), "--host", "muse-code", "serve"]}
+    executable, *args = client_server_command(launcher, client.windows, "muse-code")
+    entry = {"transport": "stdio", "command": executable, "mode": "optional", "args": args}
     args = ["mcp", "add-json", "local_handoff", json.dumps(entry), "--user"]
     result = capture(command(client.executable, client.windows, args), cwd)
     return result is not None and result.returncode == 0

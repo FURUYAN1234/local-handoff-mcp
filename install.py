@@ -1,21 +1,23 @@
-"""Install or update Local Handoff MCP from Windows through Ubuntu in WSL."""
+"""Install or update Local Handoff MCP in the selected local runtime."""
 import argparse
-import fcntl
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import tomllib
 
 from handoff import checked_path, HandoffError
 from verify_package import verify
+from process_lock import exclusive_lock
+from windows_runtime import windows_python_command
 
 
 NAME = "local_handoff"
-RUNTIME_FILES = ("handoff.py", "VERSION", "clients.py", "dashboard.py", "dashboard.css", "dashboard.js", "managed_cli.py", "MANUAL.md")
+RUNTIME_FILES = ("handoff.py", "process_lock.py", "windows_runtime.py", "VERSION", "clients.py", "dashboard.py", "dashboard.css", "dashboard.js", "managed_cli.py", "MANUAL.md")
 RULE_START = "<!-- local-handoff-mcp:begin -->"
 RULE_END = "<!-- local-handoff-mcp:end -->"
 RULE = """<!-- local-handoff-mcp:begin -->
@@ -64,11 +66,17 @@ def append(original, new):
     return (original + sep if original else "") + new.rstrip("\n") + "\n"
 
 
-def client_changes(home, launcher):
+def registration_command(launcher):
+    if os.name == "nt":
+        return windows_python_command(launcher) + ["--host"]
     distro = os.environ["WSL_DISTRO_NAME"]
     win = Path("/mnt/c/Windows/System32/wsl.exe")
     command = r"C:\Windows\System32\wsl.exe" if win.is_file() else "wsl.exe"
-    prefix = ["-d", distro, "--exec", "/usr/bin/python3", "-B", str(launcher), "--host"]
+    return [command, "-d", distro, "--exec", "/usr/bin/python3", "-B", str(launcher), "--host"]
+
+
+def client_changes(home, launcher):
+    command, *prefix = registration_command(launcher)
     changes = {}
     for host, path in (("codex", home / ".codex" / "config.toml"),
                        ("antigravity", home / ".gemini" / "config" / "mcp_config.json")):
@@ -127,8 +135,7 @@ def install(source, root, home, workspaces):
     if (source / "SHA256SUMS.json").is_file():
         verify(source)
     root.mkdir(parents=True, exist_ok=True, mode=0o700)
-    with (root / "install.lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+    with (root / "install.lock").open("a+b") as lock, exclusive_lock(lock):
         settings, current, launcher = (root / item for item in ("settings.json", "current.json", "launch.py"))
         active = read_optional(current)
         if active and version_tuple(json.loads(active)["version"]) > candidate:
@@ -136,11 +143,11 @@ def install(source, root, home, workspaces):
         old_settings = read_optional(settings)
         data = json.loads(old_settings) if old_settings else {
             "state": str(root / "state.sqlite3"),
-            "git": shutil.which("git") or "/usr/bin/git",
+            "git": shutil.which("git") or ("git.exe" if os.name == "nt" else "/usr/bin/git"),
             "roots": [],
         }
         win_git = Path("/mnt/c/Program Files/Git/cmd/git.exe")
-        if not old_settings and win_git.is_file():
+        if os.name != "nt" and not old_settings and win_git.is_file():
             data["windows_git"] = str(win_git)
         if not data["roots"] and not workspaces:
             entry = input("Absolute path of the first project folder / 最初の作業フォルダーの絶対パス: ").strip().strip('"')
@@ -170,18 +177,80 @@ def install(source, root, home, workspaces):
     print("Reopen both clients to load this version. / 両方のクライアントを開き直してください。")
 
 
+def existing_wsl_distro(home):
+    codex = read_optional(home / ".codex" / "config.toml")
+    antigravity = read_optional(home / ".gemini" / "config" / "mcp_config.json")
+    entries = (
+        ("codex", tomllib.loads((codex or b"").decode("utf-8-sig")).get("mcp_servers", {}).get(NAME)),
+        ("antigravity", json.loads((antigravity or b"{}").decode("utf-8-sig")).get("mcpServers", {}).get(NAME)),
+    )
+    distros = set()
+    for host, entry in entries:
+        if entry is None:
+            continue
+        command, args = entry.get("command", ""), entry.get("args")
+        if PureWindowsPath(command).name.casefold() != "wsl.exe":
+            continue
+        if (
+            not isinstance(args, list)
+            or len(args) != 9
+            or args[0] != "-d"
+            or args[2:5] != ["--exec", "/usr/bin/python3", "-B"]
+            or not isinstance(args[1], str)
+            or not re.fullmatch(r"[A-Za-z0-9_.-]+", args[1])
+            or not isinstance(args[5], str)
+            or not re.fullmatch(r"/home/[^/]+/\.local/share/local-handoff-mcp/launch\.py", args[5])
+            or args[6:] != ["--host", host, "serve"]
+        ):
+            raise ValueError("A custom WSL registration exists. Keep its current launcher and data.")
+        distros.add(args[1])
+    if len(distros) > 1:
+        raise ValueError("The clients use different WSL installations.")
+    return next(iter(distros), None)
+
+
+def update_existing_wsl(source, home, distro, workspaces):
+    def wsl_path(value):
+        path = Path(value).resolve()
+        if not re.fullmatch(r"[A-Za-z]:", path.drive):
+            raise ValueError("Use a local Windows drive for installation files.")
+        return "/mnt/" + path.drive[0].lower() + "/" + "/".join(path.parts[1:])
+
+    system = Path(os.environ["SystemRoot"]) / "System32" / "wsl.exe"
+    launch = [str(system), "-d", distro, "--exec", "/usr/bin/python3", "-B",
+              wsl_path(source / "install.py"), "--windows-home", str(home)]
+    for workspace in workspaces:
+        launch.extend(["--workspace", workspace])
+    return subprocess.run(launch, check=False).returncode
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--windows-home", required=True)
     parser.add_argument("--profile", help="Use a separate Windows profile directory for testing.")
     parser.add_argument("--workspace", action="append", default=[])
-    parser.add_argument("--install-dir", type=Path, default=Path.home() / ".local/share/local-handoff-mcp")
+    parser.add_argument("--install-dir", type=Path)
     options = parser.parse_args()
     try:
-        root = options.install_dir.expanduser().resolve()
-        if root.is_relative_to("/mnt") or not os.environ.get("WSL_DISTRO_NAME"):
+        home = checked_path(options.profile or options.windows_home)
+        source = Path(__file__).resolve().parent
+        if os.name == "nt":
+            default = Path(os.environ["LOCALAPPDATA"]) / "LocalHandoffMCP"
+            legacy = existing_wsl_distro(home)
+            if legacy:
+                if (default / "current.json").exists():
+                    raise ValueError("Both native and WSL installations exist. Check the client registrations.")
+                if options.install_dir is not None:
+                    raise ValueError("Use the existing WSL installation directory for this update.")
+                return update_existing_wsl(source, home, legacy, options.workspace)
+        else:
+            default = Path.home() / ".local/share/local-handoff-mcp"
+        root = (options.install_dir or default).expanduser().resolve()
+        if os.name != "nt" and (root.is_relative_to("/mnt") or not os.environ.get("WSL_DISTRO_NAME")):
             raise ValueError("Use the Ubuntu WSL filesystem to store the installation and SQLite database.")
-        install(Path(__file__).resolve().parent, root, checked_path(options.profile or options.windows_home), options.workspace)
+        if os.name == "nt" and not re.fullmatch(r"[A-Za-z]:", root.drive):
+            raise ValueError("Use a local Windows drive to store the installation and SQLite database.")
+        install(source, root, home, options.workspace)
         return 0
     except (OSError, ValueError, EOFError, KeyError, TypeError, AttributeError, HandoffError) as error:
         print(f"Local Handoff MCP: {error}", file=sys.stderr)
